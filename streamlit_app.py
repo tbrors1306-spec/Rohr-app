@@ -1,23 +1,98 @@
 
+%%writefile app.py
 import streamlit as st
 import pandas as pd
 import math
 
 # -----------------------------------------------------------------------------
-# 1. KONFIGURATION & DATENBANK
+# 1. KONFIGURATION & DESIGN (HARDCORE LIGHT MODE)
 # -----------------------------------------------------------------------------
 st.set_page_config(page_title="Rohrbau Profi", page_icon="🛠️", layout="wide")
 
-# CSS für besseren Look auf Mobile
+# Wir erzwingen extremen Light Mode
 st.markdown("""
 <style>
-    .big-font { font-size:20px !important; font-weight: bold; }
-    .result-box { background-color: #D6EAF8; padding: 15px; border-radius: 10px; border-left: 5px solid #212F3C; }
-    .highlight-box { background-color: #D5F5E3; padding: 15px; border-radius: 10px; border-left: 5px solid #27AE60; }
+    /* Basis: Immer Weiß, Schrift Schwarz */
+    [data-testid="stAppViewContainer"], .stApp {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+    
+    /* Sidebar Hell */
+    [data-testid="stSidebar"] {
+        background-color: #f8f9fa !important;
+    }
+    
+    /* Alle Texte Schwarz erzwingen */
+    h1, h2, h3, h4, p, div, span, label, li {
+        color: #000000 !important;
+    }
+    
+    /* Eingabefelder sichtbar machen */
+    .stNumberInput input, .stSelectbox div[data-baseweb="select"], .stSlider {
+        color: #000000 !important;
+        background-color: #ffffff !important;
+        border-color: #cccccc !important;
+    }
+    
+    /* Dezenter Hinweis oben */
+    .small-info {
+        font-size: 0.85rem;
+        color: #444;
+        background-color: #eef;
+        padding: 8px;
+        border-radius: 4px;
+        margin-bottom: 15px;
+        border: 1px solid #ccd;
+    }
+    
+    /* Ergebnis Boxen (Hellgrau/Blau) */
+    .result-box { 
+        background-color: #F4F6F7 !important; 
+        padding: 10px; 
+        border-radius: 6px; 
+        border-left: 5px solid #2980B9; 
+        color: #000000 !important; 
+        margin-bottom: 8px;
+        border: 1px solid #ddd;
+        font-size: 0.95rem;
+    }
+    
+    /* Schrauben Boxen (Kleiner, für Spalten) */
+    .bolt-box {
+        background-color: #FDEDEC !important;
+        padding: 8px;
+        border-radius: 6px;
+        border: 1px solid #E6B0AA;
+        text-align: center;
+        color: #000000 !important;
+        font-size: 0.9rem;
+    }
+    
+    /* Highlight Box (Grün) */
+    .highlight-box { 
+        background-color: #E9F7EF !important; 
+        padding: 15px; 
+        border-radius: 6px; 
+        border-left: 5px solid #27AE60; 
+        color: #000000 !important;
+        text-align: center;
+        font-size: 1.2rem;
+        font-weight: bold;
+        margin-top: 10px;
+        border: 1px solid #ccc;
+    }
+    
+    /* Tabellen lesbar machen */
+    .stDataFrame, .stTable { 
+        color: black !important; 
+    }
 </style>
 """, unsafe_allow_html=True)
 
-# Datenbank (Deine validierten Daten)
+# -----------------------------------------------------------------------------
+# 2. DATENBANK
+# -----------------------------------------------------------------------------
 data = {
     'DN':           [25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600],
     'D_Aussen':     [33.7, 42.4, 48.3, 60.3, 76.1, 88.9, 114.3, 139.7, 168.3, 219.1, 273.0, 323.9, 355.6, 406.4, 457.0, 508.0, 610.0, 711.0, 813.0, 914.0, 1016.0, 1219.0, 1422.0, 1626.0],
@@ -44,55 +119,70 @@ data = {
 df = pd.DataFrame(data)
 
 # -----------------------------------------------------------------------------
-# 2. SIDEBAR EINGABEN
+# 3. SIDEBAR (MENÜ)
 # -----------------------------------------------------------------------------
-st.sidebar.title("🛠️ Einstellungen")
-selected_dn = st.sidebar.selectbox("Nennweite (DN)", df['DN'], index=8) # Default 150
+st.sidebar.header("⚙️ Einstellungen")
+selected_dn = st.sidebar.selectbox("Nennweite (DN)", df['DN'], index=8) 
 selected_pn = st.sidebar.radio("Druckstufe", ["PN 16", "PN 10"], index=0)
 
-# Daten abrufen
 row = df[df['DN'] == selected_dn].iloc[0]
 
-# Radius Editierbar machen
 st.sidebar.markdown("---")
-st.sidebar.write("⚡ **Korrektur:**")
+st.sidebar.write("✏️ **Korrektur:**")
 standard_radius = row['Radius_BA3']
 custom_radius = st.sidebar.number_input("Bogenradius (R)", value=float(standard_radius), step=1.0)
+st.sidebar.caption("Standard = Bauart 3")
 
 # -----------------------------------------------------------------------------
-# 3. HAUPTBEREICH
+# 4. HAUPTBEREICH
 # -----------------------------------------------------------------------------
-st.title(f"Rohrleitungsbau Rechner (DN {selected_dn})")
 
-# Bestimmen welche PN Spalten genutzt werden
+# Dezenter Hinweis (Grau auf Hellgrau - absolut sicher)
+st.markdown("""<div class="small-info">ℹ️ Einstellungen (DN / PN) findest du im Menü oben links (Pfeil >).</div>""", unsafe_allow_html=True)
+
+st.title(f"Rohrbau Profi (DN {selected_dn})")
+
 suffix = "_16" if selected_pn == "PN 16" else "_10"
 
-# --- TAB 1: ÜBERSICHT & FLANSCHE ---
-tab1, tab2, tab3, tab4 = st.tabs(["📋 Datenblatt", "🔄 Bogen", "📏 Passstück", "🔥 Stutzen"])
+# --- TAB NAVIGATION ---
+tab1, tab2, tab3, tab4 = st.tabs(["📋 Maße", "🔄 Bogen", "📏 Säge", "🔥 Stutzen"])
 
+# --- TAB 1: DATENBLATT ---
 with tab1:
     col1, col2 = st.columns(2)
     with col1:
-        st.subheader("Rohrmaße")
-        st.markdown(f"<div class='result-box'>Außendurchmesser: <b>{row['D_Aussen']} mm</b></div>", unsafe_allow_html=True)
-        st.markdown(f"<div class='result-box'>T-Stück (H): <b>{row['T_Stueck_H']} mm</b></div>", unsafe_allow_html=True)
-        st.markdown(f"<div class='result-box'>Reduzierung (L): <b>{row['Red_Laenge_L']} mm</b></div>", unsafe_allow_html=True)
+        st.caption("Rohr & Formstücke")
+        # Text ist jetzt sicher SCHWARZ
+        st.markdown(f"<div class='result-box'>Außen-Ø:<br><b>{row['D_Aussen']} mm</b></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='result-box'>T-Stück (H):<br><b>{row['T_Stueck_H']} mm</b></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='result-box'>Reduzierung (L):<br><b>{row['Red_Laenge_L']} mm</b></div>", unsafe_allow_html=True)
     
     with col2:
-        st.subheader(f"Flansch ({selected_pn})")
+        st.caption(f"Flansch ({selected_pn})")
         lk = row[f'LK_k{suffix}']
         anz = row[f'Lochzahl{suffix}']
         gew = row[f'Schraube_M{suffix}']
+        blatt = row[f'Flansch_b{suffix}']
         l_fest = row[f'L_Fest{suffix}']
         l_los = row[f'L_Los{suffix}']
         
-        st.markdown(f"<div class='result-box'>Lochkreis: <b>{lk} mm</b></div>", unsafe_allow_html=True)
-        st.markdown(f"<div class='highlight-box'>Schrauben: <b>{anz}x {gew}</b></div>", unsafe_allow_html=True)
-        st.caption(f"Länge Fest-Fest: {l_fest} mm | Länge Fest-Los: {l_los} mm")
+        st.markdown(f"<div class='result-box'>Lochkreis:<br><b>{lk} mm</b></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='result-box'>Flanschblatt (b):<br><b>{blatt} mm</b></div>", unsafe_allow_html=True)
+        
+        # Schrauben Bereich
+        st.markdown("---")
+        st.markdown(f"**Schrauben: {anz}x {gew}**")
+        
+        # Hier die zwei halben Spalten für die Längen
+        sc1, sc2 = st.columns(2)
+        with sc1:
+            st.markdown(f"<div class='bolt-box'>Fest-Fest<br><b>{l_fest} mm</b></div>", unsafe_allow_html=True)
+        with sc2:
+             st.markdown(f"<div class='bolt-box'>Fest-Los<br><b>{l_los} mm</b></div>", unsafe_allow_html=True)
 
 # --- TAB 2: BOGEN ---
 with tab2:
-    st.subheader("Bogen Zuschnitt")
+    st.caption("Bogenberechnung")
     angle = st.slider("Winkel (°)", 0, 90, 45, 1)
     
     # Berechnung
@@ -103,60 +193,58 @@ with tab2:
     innen = round((r_bogen - (da/2)) * angle * (math.pi/180), 1)
     vorbau = round(r_bogen * math.tan(math.radians(angle/2)), 1)
     
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Außen (Rücken)", f"{aussen} mm")
-    c2.metric("Innen (Bauch)", f"{innen} mm")
-    c3.metric("Vorbau (Abzug)", f"{vorbau} mm", delta_color="inverse")
+    c1, c2 = st.columns(2)
+    c1.markdown(f"<div class='result-box'>Außen (Rücken):<br><b>{aussen} mm</b></div>", unsafe_allow_html=True)
+    c2.markdown(f"<div class='result-box'>Innen (Bauch):<br><b>{innen} mm</b></div>", unsafe_allow_html=True)
+    
+    st.markdown(f"<div class='highlight-box'>Vorbau (Zollstock):<br>{vorbau} mm</div>", unsafe_allow_html=True)
 
 # --- TAB 3: PASSSTÜCK & ETAGE ---
 with tab3:
-    st.subheader("Passstück Rechner")
-    iso_mass = st.number_input("Gesamtmaß (Iso)", value=2000, step=10)
-    abzug1 = st.number_input("Abzug Links", value=0)
-    abzug2 = st.number_input("Abzug Rechts", value=0)
-    spalt = st.number_input("Wurzelspalt Gesamt", value=6)
+    st.caption("Passstück (Gerades Rohr)")
+    col_p1, col_p2 = st.columns(2)
+    iso_mass = col_p1.number_input("Gesamtmaß (Iso)", value=2000, step=10)
+    spalt = col_p2.number_input("Wurzelspalt", value=6)
+    
+    col_p3, col_p4 = st.columns(2)
+    abzug1 = col_p3.number_input("Abzug Links (-)", value=0)
+    abzug2 = col_p4.number_input("Abzug Rechts (-)", value=0)
     
     ergebnis = iso_mass - abzug1 - abzug2 - spalt
-    st.markdown(f"<div class='highlight-box' style='text-align:center'><h3>Sägelänge: {ergebnis} mm</h3></div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='highlight-box'>Sägelänge: {ergebnis} mm</div>", unsafe_allow_html=True)
     
     st.markdown("---")
-    st.subheader("Etagen Rechner")
+    st.caption("Etagen Rechner (Inkl. Bogenabzug)")
     col_e1, col_e2 = st.columns(2)
-    h = col_e1.number_input("Höhe (Versatz)", value=300)
-    l = col_e2.number_input("Länge (Gerade)", value=400)
+    h = col_e1.number_input("Höhe H (Versatz)", value=300)
+    l = col_e2.number_input("Länge L (Gerade)", value=400)
     
     if l > 0:
         winkel_etage = math.degrees(math.atan(h/l))
         diag = math.sqrt(h**2 + l**2)
-        # Abzug der Bögen (benutzt Radius von Sidebar)
         abzug_etage = 2 * (custom_radius * math.tan(math.radians(winkel_etage/2)))
         passstueck_etage = diag - abzug_etage - spalt
         
         st.info(f"Winkel: {round(winkel_etage, 1)}° | Diagonale: {round(diag, 1)} mm")
-        st.markdown(f"**Passstück inkl. Bogenabzug:**")
-        st.markdown(f"<div class='highlight-box'>{round(passstueck_etage, 1)} mm</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='highlight-box'>Sägelänge (Etage):<br>{round(passstueck_etage, 1)} mm</div>", unsafe_allow_html=True)
 
 # --- TAB 4: STUTZEN ---
 with tab4:
-    st.subheader("Stutzen Schablone")
+    st.caption("Stutzen Schablone (16er Teilung)")
     dn_stutzen = st.selectbox("DN Stutzen", df['DN'], index=6)
     dn_haupt = st.selectbox("DN Hauptrohr", df['DN'], index=9)
     
     if dn_stutzen > dn_haupt:
-        st.error("Stutzen kann nicht größer als Hauptrohr sein!")
+        st.error("Stutzen muss kleiner/gleich Hauptrohr sein!")
     else:
         r_klein = df[df['DN'] == dn_stutzen].iloc[0]['D_Aussen'] / 2
         R_gross = df[df['DN'] == dn_haupt].iloc[0]['D_Aussen'] / 2
         
-        st.write("Wertetabelle für 16er Teilung:")
-        
-        # Tabelle generieren
         angles = [0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180]
         res_data = []
         for ang in angles:
             umfang = round((r_klein*2) * math.pi * (ang/360), 1)
             tiefe = round(R_gross - math.sqrt(R_gross**2 - (r_klein * math.sin(math.radians(ang)))**2), 1)
-            res_data.append([f"{ang}°", umfang, tiefe])
+            res_data.append([f"{ang}°", f"{umfang}", f"{tiefe}"])
             
-        df_stutzen = pd.DataFrame(res_data, columns=["Winkel", "Umfang (mm)", "Tiefe (mm)"])
-        st.table(df_stutzen)
+        df_stutzen = pd.DataFrame(res_data, columns
